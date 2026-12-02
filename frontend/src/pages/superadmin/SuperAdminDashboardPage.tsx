@@ -29,7 +29,6 @@ function ActivityChart({ data }: { data: { date: string; count: number }[] }) {
       <div className="flex h-16 items-end gap-[3px]">
         {data.map((d) => {
           const heightPct = d.count === 0 ? 4 : Math.max(10, Math.round((d.count / max) * 100));
-          const dateObj = new Date(d.date + "T00:00:00");
           const label = `${d.date}: ${d.count} cita${d.count !== 1 ? "s" : ""}`;
           return (
             <div key={d.date} className="group relative flex-1" title={label}>
