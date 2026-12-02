@@ -9,6 +9,7 @@ import { LoginPage } from "./pages/admin/LoginPage";
 import { RegisterPage } from "./pages/admin/RegisterPage";
 import { DashboardPage } from "./pages/admin/DashboardPage";
 import { AppointmentsPage } from "./pages/admin/AppointmentsPage";
+import { ClientsPage } from "./pages/admin/ClientsPage";
 import { SchedulePage } from "./pages/admin/SchedulePage";
 import { SettingsPage } from "./pages/admin/SettingsPage";
 import { SuperAdminLoginPage } from "./pages/superadmin/SuperAdminLoginPage";
@@ -37,6 +38,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <AppointmentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/clients"
+            element={
+              <ProtectedRoute>
+                <ClientsPage />
               </ProtectedRoute>
             }
           />

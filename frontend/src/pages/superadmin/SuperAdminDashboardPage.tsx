@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { SuperAdminApi } from "../../api/endpoints";
-import { BarberStatusLabel, type BarberSummary } from "../../types";
+import { BarberStatusLabel, type BarberSummary, type PlatformOverview } from "../../types";
 import { useSuperAdminAuth } from "../../context/SuperAdminAuthContext";
 import { getApiErrorMessage } from "../../api/client";
 
@@ -10,9 +10,148 @@ function statusBadgeClass(status: number) {
   return "bg-red-500/10 text-red-400";
 }
 
+function StatCard({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-charcoal p-4">
+      <p className="text-xs uppercase tracking-wide text-gray-500">{label}</p>
+      <p className="mt-1 text-xl font-semibold text-white">{value}</p>
+    </div>
+  );
+}
+
+function BarberCard({
+  barber,
+  busy,
+  onAction,
+  onUpdateSubscription,
+  onResetPassword,
+}: {
+  barber: BarberSummary;
+  busy: boolean;
+  onAction: (action: "approve" | "disable" | "enable") => void;
+  onUpdateSubscription: (isOnTrial: boolean, dueDate: string | null) => void;
+  onResetPassword: (newPassword: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [isOnTrial, setIsOnTrial] = useState(barber.isOnTrial);
+  const [dueDate, setDueDate] = useState(barber.subscriptionDueDate ?? "");
+  const [newPassword, setNewPassword] = useState("");
+
+  return (
+    <div
+      className={`rounded-xl border p-4 ${
+        barber.status === 0 ? "border-gold/40 bg-gold/[0.04]" : "border-white/10 bg-charcoal"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="truncate font-medium text-white">{barber.businessName}</span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs ${statusBadgeClass(barber.status)}`}>
+              {BarberStatusLabel[barber.status]}
+            </span>
+            {barber.isOnTrial && (
+              <span className="rounded-full bg-blue-500/10 px-2.5 py-0.5 text-xs text-blue-400">Trial</span>
+            )}
+          </div>
+          <p className="mt-1 text-sm text-gray-400">
+            @{barber.username} {barber.email && <span>· {barber.email}</span>} · /b/{barber.slug}
+          </p>
+          <p className="mt-1 text-xs text-gray-500">
+            {barber.clientCount} clientes · {barber.appointmentCount} citas · ${barber.totalRevenue.toFixed(2)}{" "}
+            facturados
+            {barber.subscriptionDueDate && <span> · próximo pago {barber.subscriptionDueDate}</span>}
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          {barber.status !== 1 && (
+            <button
+              disabled={busy}
+              onClick={() => onAction(barber.status === 0 ? "approve" : "enable")}
+              className="rounded-lg border border-green-500/30 px-3 py-1.5 text-sm text-green-400 hover:bg-green-500/10 disabled:opacity-50"
+            >
+              {barber.status === 0 ? "Aprobar" : "Habilitar"}
+            </button>
+          )}
+          {barber.status !== 2 && (
+            <button
+              disabled={busy}
+              onClick={() => onAction("disable")}
+              className="rounded-lg border border-red-500/30 px-3 py-1.5 text-sm text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+            >
+              Deshabilitar
+            </button>
+          )}
+          <button
+            onClick={() => setExpanded((v) => !v)}
+            className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-gray-300 hover:text-white"
+          >
+            {expanded ? "Cerrar" : "Gestionar"}
+          </button>
+        </div>
+      </div>
+
+      {expanded && (
+        <div className="mt-4 grid gap-4 border-t border-white/10 pt-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <p className="text-xs uppercase tracking-wide text-gray-500">Suscripción a la plataforma</p>
+            <label className="flex items-center gap-2 text-sm text-white">
+              <input
+                type="checkbox"
+                checked={isOnTrial}
+                onChange={(e) => setIsOnTrial(e.target.checked)}
+                className="h-4 w-4 accent-[#c9a24b]"
+              />
+              En período de prueba
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-sm text-white outline-none focus:border-gold"
+              />
+              <button
+                onClick={() => onUpdateSubscription(isOnTrial, dueDate || null)}
+                className="rounded-lg bg-gold px-3 py-1.5 text-sm font-medium text-black hover:opacity-90"
+              >
+                Guardar
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <p className="text-xs uppercase tracking-wide text-gray-500">Resetear contraseña</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                placeholder="Nueva contraseña"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-sm text-white outline-none focus:border-gold"
+              />
+              <button
+                onClick={() => {
+                  onResetPassword(newPassword);
+                  setNewPassword("");
+                }}
+                disabled={newPassword.trim().length < 6}
+                className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-gray-300 hover:text-white disabled:opacity-40"
+              >
+                Resetear
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SuperAdminDashboardPage() {
   const { username, logout } = useSuperAdminAuth();
   const [barbers, setBarbers] = useState<BarberSummary[]>([]);
+  const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -21,8 +160,12 @@ export function SuperAdminDashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await SuperAdminApi.getBarbers();
-      setBarbers(res.data);
+      const [barbersRes, overviewRes] = await Promise.all([
+        SuperAdminApi.getBarbers(),
+        SuperAdminApi.getOverview(),
+      ]);
+      setBarbers(barbersRes.data);
+      setOverview(overviewRes.data);
     } catch (err) {
       setError(getApiErrorMessage(err, "No se pudieron cargar las barberías."));
     } finally {
@@ -41,6 +184,27 @@ export function SuperAdminDashboardPage() {
       if (action === "disable") await SuperAdminApi.disable(id);
       if (action === "enable") await SuperAdminApi.enable(id);
       await load();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleUpdateSubscription(id: string, isOnTrial: boolean, dueDate: string | null) {
+    setBusyId(id);
+    try {
+      await SuperAdminApi.updateSubscription(id, isOnTrial, dueDate);
+      await load();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleResetPassword(id: string, newPassword: string) {
+    setBusyId(id);
+    try {
+      await SuperAdminApi.resetPassword(id, newPassword);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "No se pudo resetear la contraseña."));
     } finally {
       setBusyId(null);
     }
@@ -71,6 +235,15 @@ export function SuperAdminDashboardPage() {
 
       {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
 
+      {overview && (
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatCard label="Barberías" value={overview.totalBarbers} />
+          <StatCard label="En prueba" value={overview.barbersOnTrial} />
+          <StatCard label="Citas totales" value={overview.totalAppointments} />
+          <StatCard label="Facturado (completadas)" value={`$${overview.totalRevenue.toFixed(2)}`} />
+        </div>
+      )}
+
       {loading ? (
         <p className="text-gray-400">Cargando...</p>
       ) : barbers.length === 0 ? (
@@ -78,46 +251,14 @@ export function SuperAdminDashboardPage() {
       ) : (
         <div className="flex flex-col gap-3">
           {barbers.map((b) => (
-            <div
+            <BarberCard
               key={b.id}
-              className={`rounded-xl border p-4 ${
-                b.status === 0 ? "border-gold/40 bg-gold/[0.04]" : "border-white/10 bg-charcoal"
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-medium text-white">{b.businessName}</span>
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs ${statusBadgeClass(b.status)}`}>
-                      {BarberStatusLabel[b.status]}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-gray-400">
-                    @{b.username} {b.email && <span>· {b.email}</span>} · /b/{b.slug}
-                  </p>
-                </div>
-                <div className="flex shrink-0 gap-2">
-                  {b.status !== 1 && (
-                    <button
-                      disabled={busyId === b.id}
-                      onClick={() => handleAction(b.id, b.status === 0 ? "approve" : "enable")}
-                      className="rounded-lg border border-green-500/30 px-3 py-1.5 text-sm text-green-400 hover:bg-green-500/10 disabled:opacity-50"
-                    >
-                      {b.status === 0 ? "Aprobar" : "Habilitar"}
-                    </button>
-                  )}
-                  {b.status !== 2 && (
-                    <button
-                      disabled={busyId === b.id}
-                      onClick={() => handleAction(b.id, "disable")}
-                      className="rounded-lg border border-red-500/30 px-3 py-1.5 text-sm text-red-400 hover:bg-red-500/10 disabled:opacity-50"
-                    >
-                      Deshabilitar
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
+              barber={b}
+              busy={busyId === b.id}
+              onAction={(action) => handleAction(b.id, action)}
+              onUpdateSubscription={(isOnTrial, dueDate) => handleUpdateSubscription(b.id, isOnTrial, dueDate)}
+              onResetPassword={(newPassword) => handleResetPassword(b.id, newPassword)}
+            />
           ))}
         </div>
       )}

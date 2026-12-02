@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScheduleApi } from "../../api/endpoints";
 import type { BlockedDate, BlockedTimeSlot, DatePriceOverride, WorkingHour } from "../../types";
 import { AdminLayout } from "../../components/admin/AdminLayout";
 import { getApiErrorMessage } from "../../api/client";
 
 const DAY_LABELS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const AUTOSAVE_DELAY_MS = 700;
+
+type DaySaveState = "idle" | "pending" | "saving" | "saved" | "error";
 
 export function SchedulePage() {
   const [workingHours, setWorkingHours] = useState<WorkingHour[]>([]);
@@ -12,7 +15,8 @@ export function SchedulePage() {
   const [blockedSlots, setBlockedSlots] = useState<BlockedTimeSlot[]>([]);
   const [priceOverrides, setPriceOverrides] = useState<DatePriceOverride[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [savingDay, setSavingDay] = useState<number | null>(null);
+  const [dayState, setDayState] = useState<Record<number, DaySaveState>>({});
+  const timersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
 
   const [newBlockedDate, setNewBlockedDate] = useState({ date: "", reason: "" });
   const [newBlockedSlot, setNewBlockedSlot] = useState({ date: "", startTime: "", endTime: "", reason: "" });
@@ -51,18 +55,28 @@ export function SchedulePage() {
 
   function updateLocalHour(dayOfWeek: number, patch: Partial<WorkingHour>) {
     setWorkingHours((prev) => prev.map((h) => (h.dayOfWeek === dayOfWeek ? { ...h, ...patch } : h)));
+    setDayState((prev) => ({ ...prev, [dayOfWeek]: "pending" }));
+
+    const merged = { ...workingHours.find((h) => h.dayOfWeek === dayOfWeek), ...patch } as WorkingHour;
+
+    clearTimeout(timersRef.current[dayOfWeek]);
+    timersRef.current[dayOfWeek] = setTimeout(() => {
+      saveDay(merged);
+    }, AUTOSAVE_DELAY_MS);
   }
 
   async function saveDay(hour: WorkingHour) {
-    setSavingDay(hour.dayOfWeek);
+    setDayState((prev) => ({ ...prev, [hour.dayOfWeek]: "saving" }));
     setError(null);
     try {
       await ScheduleApi.updateWorkingHour(hour);
-      await loadAll();
+      setDayState((prev) => ({ ...prev, [hour.dayOfWeek]: "saved" }));
+      setTimeout(() => {
+        setDayState((prev) => (prev[hour.dayOfWeek] === "saved" ? { ...prev, [hour.dayOfWeek]: "idle" } : prev));
+      }, 1800);
     } catch (err) {
+      setDayState((prev) => ({ ...prev, [hour.dayOfWeek]: "error" }));
       setError(getApiErrorMessage(err, "No se pudo guardar el horario."));
-    } finally {
-      setSavingDay(null);
     }
   }
 
@@ -110,71 +124,100 @@ export function SchedulePage() {
       {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
 
       <div className="mb-8 rounded-2xl border border-white/10 bg-charcoal p-6">
-        <h3 className="mb-4 text-lg font-medium text-gold">Días y horario laboral</h3>
-        <div className="flex flex-col gap-3">
-          {workingHours.map((h) => (
-            <div
-              key={h.dayOfWeek}
-              className="grid grid-cols-1 items-center gap-3 rounded-xl border border-white/5 p-4 sm:grid-cols-7"
-            >
-              <label className="flex items-center gap-2 text-white">
-                <input
-                  type="checkbox"
-                  checked={h.isActive}
-                  onChange={(e) => updateLocalHour(h.dayOfWeek, { isActive: e.target.checked })}
-                  className="h-4 w-4 accent-[#c9a24b]"
-                />
-                {DAY_LABELS[h.dayOfWeek]}
-              </label>
-
-              <input
-                type="time"
-                value={h.startTime}
-                onChange={(e) => updateLocalHour(h.dayOfWeek, { startTime: e.target.value })}
-                className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-white"
-              />
-              <input
-                type="time"
-                value={h.endTime}
-                onChange={(e) => updateLocalHour(h.dayOfWeek, { endTime: e.target.value })}
-                className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-white"
-              />
-              <input
-                type="time"
-                value={h.breakStart ?? ""}
-                placeholder="Descanso inicio"
-                onChange={(e) => updateLocalHour(h.dayOfWeek, { breakStart: e.target.value || null })}
-                className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-white"
-              />
-              <input
-                type="time"
-                value={h.breakEnd ?? ""}
-                placeholder="Descanso fin"
-                onChange={(e) => updateLocalHour(h.dayOfWeek, { breakEnd: e.target.value || null })}
-                className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-white"
-              />
-              <div className="flex items-center gap-1">
-                <span className="text-sm text-gray-500">$</span>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={h.price}
-                  placeholder="Precio"
-                  onChange={(e) => updateLocalHour(h.dayOfWeek, { price: Number(e.target.value) })}
-                  className="w-full rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-white"
-                />
-              </div>
-
-              <button
-                onClick={() => saveDay(h)}
-                disabled={savingDay === h.dayOfWeek}
-                className="rounded-lg bg-gold px-3 py-1 text-sm font-medium text-black hover:opacity-90 disabled:opacity-50"
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-lg font-medium text-gold">Días y horario laboral</h3>
+          <p className="text-xs text-gray-500">Los cambios se guardan automáticamente</p>
+        </div>
+        <div className="flex flex-col gap-2">
+          {workingHours.map((h) => {
+            const state = dayState[h.dayOfWeek] ?? "idle";
+            return (
+              <div
+                key={h.dayOfWeek}
+                className={`rounded-xl border p-4 transition-colors ${
+                  h.isActive ? "border-gold/20 bg-gold/[0.03]" : "border-white/5 bg-black/10"
+                }`}
               >
-                {savingDay === h.dayOfWeek ? "Guardando..." : "Guardar"}
-              </button>
-            </div>
-          ))}
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="flex min-w-[6.5rem] items-center gap-2.5 select-none">
+                    <span className="relative inline-flex h-5 w-9 shrink-0 items-center">
+                      <input
+                        type="checkbox"
+                        checked={h.isActive}
+                        onChange={(e) => updateLocalHour(h.dayOfWeek, { isActive: e.target.checked })}
+                        className="peer sr-only"
+                      />
+                      <span className="absolute inset-0 rounded-full bg-white/10 transition-colors peer-checked:bg-gold" />
+                      <span className="absolute left-0.5 h-4 w-4 rounded-full bg-white transition-transform peer-checked:translate-x-4" />
+                    </span>
+                    <span className={h.isActive ? "font-medium text-white" : "text-gray-400"}>
+                      {DAY_LABELS[h.dayOfWeek]}
+                    </span>
+                  </label>
+
+                  <div className="flex flex-1 flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="time"
+                        value={h.startTime}
+                        disabled={!h.isActive}
+                        onChange={(e) => updateLocalHour(h.dayOfWeek, { startTime: e.target.value })}
+                        className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-sm text-white outline-none focus:border-gold disabled:opacity-40"
+                      />
+                      <span className="text-xs text-gray-500">a</span>
+                      <input
+                        type="time"
+                        value={h.endTime}
+                        disabled={!h.isActive}
+                        onChange={(e) => updateLocalHour(h.dayOfWeek, { endTime: e.target.value })}
+                        className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-sm text-white outline-none focus:border-gold disabled:opacity-40"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-gray-500">Descanso</span>
+                      <input
+                        type="time"
+                        value={h.breakStart ?? ""}
+                        disabled={!h.isActive}
+                        onChange={(e) => updateLocalHour(h.dayOfWeek, { breakStart: e.target.value || null })}
+                        className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-sm text-white outline-none focus:border-gold disabled:opacity-40"
+                      />
+                      <span className="text-xs text-gray-500">–</span>
+                      <input
+                        type="time"
+                        value={h.breakEnd ?? ""}
+                        disabled={!h.isActive}
+                        onChange={(e) => updateLocalHour(h.dayOfWeek, { breakEnd: e.target.value || null })}
+                        className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-sm text-white outline-none focus:border-gold disabled:opacity-40"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 focus-within:border-gold">
+                      <span className="text-sm text-gray-500">$</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={h.price}
+                        disabled={!h.isActive}
+                        placeholder="Precio"
+                        onChange={(e) => updateLocalHour(h.dayOfWeek, { price: Number(e.target.value) })}
+                        className="w-20 bg-transparent text-sm text-white outline-none disabled:opacity-40"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="ml-auto flex w-20 shrink-0 justify-end text-xs">
+                    {state === "pending" && <span className="text-gray-500">Editando…</span>}
+                    {state === "saving" && <span className="text-gray-400">Guardando…</span>}
+                    {state === "saved" && <span className="text-green-400">✓ Guardado</span>}
+                    {state === "error" && <span className="text-red-400">Error</span>}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

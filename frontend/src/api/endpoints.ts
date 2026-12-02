@@ -6,9 +6,11 @@ import type {
   BarberSummary,
   BlockedDate,
   BlockedTimeSlot,
+  Client,
   DatePriceOverride,
   DayAvailability,
   MonthAvailability,
+  PlatformOverview,
   WorkingHour,
 } from "../types";
 
@@ -31,10 +33,15 @@ export const BarberAuthApi = {
 };
 
 export const SuperAdminApi = {
+  getOverview: () => apiClient.get<PlatformOverview>("/super-admin/overview"),
   getBarbers: () => apiClient.get<BarberSummary[]>("/super-admin/barbers"),
   approve: (id: string) => apiClient.post(`/super-admin/barbers/${id}/approve`),
   disable: (id: string) => apiClient.post(`/super-admin/barbers/${id}/disable`),
   enable: (id: string) => apiClient.post(`/super-admin/barbers/${id}/enable`),
+  updateSubscription: (id: string, isOnTrial: boolean, subscriptionDueDate: string | null) =>
+    apiClient.put<BarberSummary>(`/super-admin/barbers/${id}/subscription`, { isOnTrial, subscriptionDueDate }),
+  resetPassword: (id: string, newPassword: string) =>
+    apiClient.post(`/super-admin/barbers/${id}/reset-password`, { newPassword }),
 };
 
 export const PublicBarberApi = {
@@ -83,4 +90,11 @@ export const ScheduleApi = {
   setPriceOverride: (date: string, price: number) =>
     apiClient.post<DatePriceOverride>("/schedule/price-overrides", { date, price }),
   removePriceOverride: (id: string) => apiClient.delete(`/schedule/price-overrides/${id}`),
+};
+
+export const CustomersApi = {
+  getAll: () => apiClient.get<Client[]>("/customers"),
+  getAppointments: (phone: string) => apiClient.get<Appointment[]>(`/customers/${encodeURIComponent(phone)}/appointments`),
+  upsert: (phone: string, name: string, isTrial: boolean, lastPaymentDate: string | null, notes: string | null) =>
+    apiClient.put<Client>("/customers", { phone, name, isTrial, lastPaymentDate, notes }),
 };

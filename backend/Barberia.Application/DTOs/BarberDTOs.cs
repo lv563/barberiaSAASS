@@ -15,4 +15,23 @@ public record BarberSummaryDto(
     string Username,
     string? Email,
     BarberStatus Status,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    bool IsOnTrial,
+    DateOnly? SubscriptionDueDate,
+    int ClientCount,
+    int AppointmentCount,
+    decimal TotalRevenue,
+    DateTime? LastActivityAt);
+
+public record PlatformOverviewDto(
+    int TotalBarbers,
+    int PendingBarbers,
+    int ApprovedBarbers,
+    int DisabledBarbers,
+    int BarbersOnTrial,
+    int TotalAppointments,
+    decimal TotalRevenue);
+
+public record UpdateSubscriptionRequest(bool IsOnTrial, DateOnly? SubscriptionDueDate);
+
+public record ResetBarberPasswordRequest(string NewPassword);

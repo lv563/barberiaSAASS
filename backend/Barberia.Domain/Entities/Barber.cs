@@ -13,4 +13,8 @@ public class Barber
     public string? Email { get; set; }
     public BarberStatus Status { get; set; } = BarberStatus.Pending;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // Platform subscription bookkeeping, managed by the super admin.
+    public bool IsOnTrial { get; set; } = true;
+    public DateOnly? SubscriptionDueDate { get; set; }
 }

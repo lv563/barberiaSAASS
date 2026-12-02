@@ -93,4 +93,31 @@ export interface BarberSummary {
   email: string | null;
   status: BarberStatus;
   createdAt: string;
+  isOnTrial: boolean;
+  subscriptionDueDate: string | null;
+  clientCount: number;
+  appointmentCount: number;
+  totalRevenue: number;
+  lastActivityAt: string | null;
+}
+
+export interface PlatformOverview {
+  totalBarbers: number;
+  pendingBarbers: number;
+  approvedBarbers: number;
+  disabledBarbers: number;
+  barbersOnTrial: number;
+  totalAppointments: number;
+  totalRevenue: number;
+}
+
+export interface Client {
+  id: string | null;
+  name: string;
+  phone: string;
+  isTrial: boolean;
+  lastPaymentDate: string | null;
+  notes: string | null;
+  appointmentCount: number;
+  lastAppointmentDate: string | null;
 }

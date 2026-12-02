@@ -18,7 +18,47 @@ public class SuperAdminService : ISuperAdminService
     public async Task<List<BarberSummaryDto>> GetBarbersAsync()
     {
         var barbers = await _db.Barbers.OrderByDescending(b => b.CreatedAt).ToListAsync();
-        return barbers.Select(ToDto).ToList();
+
+        var appointmentStats = await _db.Appointments
+            .GroupBy(a => a.BarberId)
+            .Select(g => new
+            {
+                BarberId = g.Key,
+                Count = g.Count(),
+                Revenue = g.Where(a => a.Status == AppointmentStatus.Completed).Sum(a => a.Price),
+                LastActivity = g.Max(a => a.CreatedAt)
+            })
+            .ToDictionaryAsync(x => x.BarberId);
+
+        var clientCounts = await _db.Appointments
+            .GroupBy(a => a.BarberId)
+            .Select(g => new { BarberId = g.Key, Count = g.Select(a => a.CustomerPhone).Distinct().Count() })
+            .ToDictionaryAsync(x => x.BarberId, x => x.Count);
+
+        return barbers.Select(b =>
+        {
+            appointmentStats.TryGetValue(b.Id, out var stats);
+            clientCounts.TryGetValue(b.Id, out var clientCount);
+            return ToDto(b, clientCount, stats?.Count ?? 0, stats?.Revenue ?? 0m, stats?.LastActivity);
+        }).ToList();
+    }
+
+    public async Task<PlatformOverviewDto> GetOverviewAsync()
+    {
+        var barbers = await _db.Barbers.ToListAsync();
+        var totalAppointments = await _db.Appointments.CountAsync();
+        var totalRevenue = await _db.Appointments
+            .Where(a => a.Status == AppointmentStatus.Completed)
+            .SumAsync(a => a.Price);
+
+        return new PlatformOverviewDto(
+            barbers.Count,
+            barbers.Count(b => b.Status == BarberStatus.Pending),
+            barbers.Count(b => b.Status == BarberStatus.Approved),
+            barbers.Count(b => b.Status == BarberStatus.Disabled),
+            barbers.Count(b => b.IsOnTrial),
+            totalAppointments,
+            totalRevenue);
     }
 
     public async Task ApproveBarberAsync(Guid barberId)
@@ -42,6 +82,33 @@ public class SuperAdminService : ISuperAdminService
         await _db.SaveChangesAsync();
     }
 
+    public async Task<BarberSummaryDto> UpdateSubscriptionAsync(Guid barberId, UpdateSubscriptionRequest request)
+    {
+        var barber = await GetRequiredAsync(barberId);
+        barber.IsOnTrial = request.IsOnTrial;
+        barber.SubscriptionDueDate = request.SubscriptionDueDate;
+        await _db.SaveChangesAsync();
+
+        var appointments = await _db.Appointments.Where(a => a.BarberId == barberId).ToListAsync();
+        var clientCount = appointments.Select(a => a.CustomerPhone).Distinct().Count();
+        var revenue = appointments.Where(a => a.Status == AppointmentStatus.Completed).Sum(a => a.Price);
+        var lastActivity = appointments.Count > 0 ? appointments.Max(a => a.CreatedAt) : (DateTime?)null;
+
+        return ToDto(barber, clientCount, appointments.Count, revenue, lastActivity);
+    }
+
+    public async Task ResetPasswordAsync(Guid barberId, ResetBarberPasswordRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 6)
+        {
+            throw new AppointmentValidationException("La nueva contraseña debe tener al menos 6 caracteres.");
+        }
+
+        var barber = await GetRequiredAsync(barberId);
+        barber.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        await _db.SaveChangesAsync();
+    }
+
     private async Task<Domain.Entities.Barber> GetRequiredAsync(Guid barberId)
     {
         var barber = await _db.Barbers.FirstOrDefaultAsync(b => b.Id == barberId);
@@ -52,6 +119,8 @@ public class SuperAdminService : ISuperAdminService
         return barber;
     }
 
-    private static BarberSummaryDto ToDto(Domain.Entities.Barber b) => new(
-        b.Id, b.BusinessName, b.Slug, b.Username, b.Email, b.Status, b.CreatedAt);
+    private static BarberSummaryDto ToDto(
+        Domain.Entities.Barber b, int clientCount, int appointmentCount, decimal revenue, DateTime? lastActivity) => new(
+        b.Id, b.BusinessName, b.Slug, b.Username, b.Email, b.Status, b.CreatedAt,
+        b.IsOnTrial, b.SubscriptionDueDate, clientCount, appointmentCount, revenue, lastActivity);
 }
