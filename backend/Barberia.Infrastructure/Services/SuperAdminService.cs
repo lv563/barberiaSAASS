@@ -1,5 +1,6 @@
 using Barberia.Application.DTOs;
 using Barberia.Application.Interfaces;
+using Barberia.Domain.Entities;
 using Barberia.Domain.Enums;
 using Barberia.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +9,8 @@ namespace Barberia.Infrastructure.Services;
 
 public class SuperAdminService : ISuperAdminService
 {
+    private const int RecentActivityDays = 14;
+
     private readonly BarberiaDbContext _db;
 
     public SuperAdminService(BarberiaDbContext db)
@@ -18,29 +21,11 @@ public class SuperAdminService : ISuperAdminService
     public async Task<List<BarberSummaryDto>> GetBarbersAsync()
     {
         var barbers = await _db.Barbers.OrderByDescending(b => b.CreatedAt).ToListAsync();
+        var appointments = await _db.Appointments.ToListAsync();
+        var byBarber = appointments.GroupBy(a => a.BarberId).ToDictionary(g => g.Key, g => g.ToList());
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
-        var appointmentStats = await _db.Appointments
-            .GroupBy(a => a.BarberId)
-            .Select(g => new
-            {
-                BarberId = g.Key,
-                Count = g.Count(),
-                Revenue = g.Where(a => a.Status == AppointmentStatus.Completed).Sum(a => a.Price),
-                LastActivity = g.Max(a => a.CreatedAt)
-            })
-            .ToDictionaryAsync(x => x.BarberId);
-
-        var clientCounts = await _db.Appointments
-            .GroupBy(a => a.BarberId)
-            .Select(g => new { BarberId = g.Key, Count = g.Select(a => a.CustomerPhone).Distinct().Count() })
-            .ToDictionaryAsync(x => x.BarberId, x => x.Count);
-
-        return barbers.Select(b =>
-        {
-            appointmentStats.TryGetValue(b.Id, out var stats);
-            clientCounts.TryGetValue(b.Id, out var clientCount);
-            return ToDto(b, clientCount, stats?.Count ?? 0, stats?.Revenue ?? 0m, stats?.LastActivity);
-        }).ToList();
+        return barbers.Select(b => ToDto(b, byBarber.GetValueOrDefault(b.Id, new List<Appointment>()), today)).ToList();
     }
 
     public async Task<PlatformOverviewDto> GetOverviewAsync()
@@ -90,11 +75,9 @@ public class SuperAdminService : ISuperAdminService
         await _db.SaveChangesAsync();
 
         var appointments = await _db.Appointments.Where(a => a.BarberId == barberId).ToListAsync();
-        var clientCount = appointments.Select(a => a.CustomerPhone).Distinct().Count();
-        var revenue = appointments.Where(a => a.Status == AppointmentStatus.Completed).Sum(a => a.Price);
-        var lastActivity = appointments.Count > 0 ? appointments.Max(a => a.CreatedAt) : (DateTime?)null;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
-        return ToDto(barber, clientCount, appointments.Count, revenue, lastActivity);
+        return ToDto(barber, appointments, today);
     }
 
     public async Task ResetPasswordAsync(Guid barberId, ResetBarberPasswordRequest request)
@@ -109,7 +92,7 @@ public class SuperAdminService : ISuperAdminService
         await _db.SaveChangesAsync();
     }
 
-    private async Task<Domain.Entities.Barber> GetRequiredAsync(Guid barberId)
+    private async Task<Barber> GetRequiredAsync(Guid barberId)
     {
         var barber = await _db.Barbers.FirstOrDefaultAsync(b => b.Id == barberId);
         if (barber is null)
@@ -119,8 +102,33 @@ public class SuperAdminService : ISuperAdminService
         return barber;
     }
 
-    private static BarberSummaryDto ToDto(
-        Domain.Entities.Barber b, int clientCount, int appointmentCount, decimal revenue, DateTime? lastActivity) => new(
-        b.Id, b.BusinessName, b.Slug, b.Username, b.Email, b.Status, b.CreatedAt,
-        b.IsOnTrial, b.SubscriptionDueDate, clientCount, appointmentCount, revenue, lastActivity);
+    private static BarberSummaryDto ToDto(Barber b, List<Appointment> appointments, DateOnly today)
+    {
+        var clientCount = appointments.Select(a => a.CustomerPhone).Distinct().Count();
+        var revenue = appointments.Where(a => a.Status == AppointmentStatus.Completed).Sum(a => a.Price);
+        var lastActivity = appointments.Count > 0 ? appointments.Max(a => a.CreatedAt) : (DateTime?)null;
+
+        var recentActivity = new List<DailyCountDto>();
+        for (var i = RecentActivityDays - 1; i >= 0; i--)
+        {
+            var day = today.AddDays(-i);
+            var count = appointments.Count(a => a.Date == day);
+            recentActivity.Add(new DailyCountDto(day, count));
+        }
+
+        double avgPerDay = 0, avgPerWeek = 0, avgPerMonth = 0;
+        if (appointments.Count > 0)
+        {
+            var firstDate = appointments.Min(a => a.Date);
+            var daysSpan = Math.Max(1, today.DayNumber - firstDate.DayNumber + 1);
+            avgPerDay = (double)appointments.Count / daysSpan;
+            avgPerWeek = avgPerDay * 7;
+            avgPerMonth = avgPerDay * 30.44;
+        }
+
+        return new BarberSummaryDto(
+            b.Id, b.BusinessName, b.Slug, b.Username, b.Email, b.Status, b.CreatedAt,
+            b.IsOnTrial, b.SubscriptionDueDate, clientCount, appointments.Count, revenue, lastActivity,
+            recentActivity, avgPerDay, avgPerWeek, avgPerMonth);
+    }
 }

@@ -85,6 +85,11 @@ export const BarberStatusLabel: Record<BarberStatus, string> = {
   2: "Deshabilitado",
 };
 
+export interface DailyCount {
+  date: string;
+  count: number;
+}
+
 export interface BarberSummary {
   id: string;
   businessName: string;
@@ -99,6 +104,10 @@ export interface BarberSummary {
   appointmentCount: number;
   totalRevenue: number;
   lastActivityAt: string | null;
+  recentActivity: DailyCount[];
+  avgAppointmentsPerDay: number;
+  avgAppointmentsPerWeek: number;
+  avgAppointmentsPerMonth: number;
 }
 
 export interface PlatformOverview {

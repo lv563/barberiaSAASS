@@ -8,6 +8,8 @@ public record RegisterBarberResponse(string Message);
 public record BarberLoginRequest(string Username, string Password);
 public record BarberLoginResponse(string Token, string Username, string BusinessName, string Slug, DateTime ExpiresAt);
 
+public record DailyCountDto(DateOnly Date, int Count);
+
 public record BarberSummaryDto(
     Guid Id,
     string BusinessName,
@@ -21,7 +23,11 @@ public record BarberSummaryDto(
     int ClientCount,
     int AppointmentCount,
     decimal TotalRevenue,
-    DateTime? LastActivityAt);
+    DateTime? LastActivityAt,
+    List<DailyCountDto> RecentActivity,
+    double AvgAppointmentsPerDay,
+    double AvgAppointmentsPerWeek,
+    double AvgAppointmentsPerMonth);
 
 public record PlatformOverviewDto(
     int TotalBarbers,

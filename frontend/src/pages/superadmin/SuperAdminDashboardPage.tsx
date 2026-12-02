@@ -19,6 +19,50 @@ function StatCard({ label, value }: { label: string; value: string | number }) {
   );
 }
 
+const WEEKDAY_SHORT = ["D", "L", "M", "X", "J", "V", "S"];
+
+function ActivityChart({ data }: { data: { date: string; count: number }[] }) {
+  const max = Math.max(1, ...data.map((d) => d.count));
+
+  return (
+    <div>
+      <div className="flex h-16 items-end gap-[3px]">
+        {data.map((d) => {
+          const heightPct = d.count === 0 ? 4 : Math.max(10, Math.round((d.count / max) * 100));
+          const dateObj = new Date(d.date + "T00:00:00");
+          const label = `${d.date}: ${d.count} cita${d.count !== 1 ? "s" : ""}`;
+          return (
+            <div key={d.date} className="group relative flex-1" title={label}>
+              <div
+                className={`mx-auto w-full rounded-t ${d.count > 0 ? "bg-gold" : "bg-white/10"}`}
+                style={{ height: `${heightPct}%` }}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1 flex gap-[3px] border-t border-white/10 pt-1">
+        {data.map((d) => {
+          const dateObj = new Date(d.date + "T00:00:00");
+          return (
+            <span key={d.date} className="flex-1 text-center text-[9px] text-gray-500">
+              {WEEKDAY_SHORT[dateObj.getDay()]}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const TRIAL_PRESETS = [3, 7, 15, 30];
+
+function addDays(days: number) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 function BarberCard({
   barber,
   busy,
@@ -92,55 +136,88 @@ function BarberCard({
       </div>
 
       {expanded && (
-        <div className="mt-4 grid gap-4 border-t border-white/10 pt-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            <p className="text-xs uppercase tracking-wide text-gray-500">Suscripción a la plataforma</p>
-            <label className="flex items-center gap-2 text-sm text-white">
-              <input
-                type="checkbox"
-                checked={isOnTrial}
-                onChange={(e) => setIsOnTrial(e.target.checked)}
-                className="h-4 w-4 accent-[#c9a24b]"
-              />
-              En período de prueba
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-sm text-white outline-none focus:border-gold"
-              />
-              <button
-                onClick={() => onUpdateSubscription(isOnTrial, dueDate || null)}
-                className="rounded-lg bg-gold px-3 py-1.5 text-sm font-medium text-black hover:opacity-90"
-              >
-                Guardar
-              </button>
+        <div className="mt-4 flex flex-col gap-4 border-t border-white/10 pt-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-lg border border-white/5 bg-black/20 p-3">
+              <p className="mb-2 text-xs uppercase tracking-wide text-gray-500">Suscripción a la plataforma</p>
+              <label className="mb-2 flex items-center gap-2 text-sm text-white">
+                <input
+                  type="checkbox"
+                  checked={isOnTrial}
+                  onChange={(e) => setIsOnTrial(e.target.checked)}
+                  className="h-4 w-4 accent-[#c9a24b]"
+                />
+                En período de prueba
+              </label>
+
+              <p className="mb-1 text-xs text-gray-500">Duración de la prueba</p>
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {TRIAL_PRESETS.map((days) => (
+                  <button
+                    key={days}
+                    onClick={() => {
+                      setIsOnTrial(true);
+                      setDueDate(addDays(days));
+                    }}
+                    className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-gray-300 hover:border-gold/40 hover:text-gold"
+                  >
+                    {days} días
+                  </button>
+                ))}
+              </div>
+
+              <p className="mb-1 text-xs text-gray-500">Fecha de facturación / vencimiento</p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-sm text-white outline-none focus:border-gold"
+                />
+                <button
+                  onClick={() => onUpdateSubscription(isOnTrial, dueDate || null)}
+                  className="rounded-lg bg-gold px-3 py-1.5 text-sm font-medium text-black hover:opacity-90"
+                >
+                  Guardar
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-white/5 bg-black/20 p-3">
+              <p className="mb-2 text-xs uppercase tracking-wide text-gray-500">Resetear contraseña</p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="Nueva contraseña"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-sm text-white outline-none focus:border-gold"
+                />
+                <button
+                  onClick={() => {
+                    onResetPassword(newPassword);
+                    setNewPassword("");
+                  }}
+                  disabled={newPassword.trim().length < 6}
+                  className="shrink-0 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-gray-300 hover:text-white disabled:opacity-40"
+                >
+                  Resetear
+                </button>
+              </div>
+              <p className="mt-2 text-xs text-gray-500">Mínimo 6 caracteres.</p>
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <p className="text-xs uppercase tracking-wide text-gray-500">Resetear contraseña</p>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                placeholder="Nueva contraseña"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-sm text-white outline-none focus:border-gold"
-              />
-              <button
-                onClick={() => {
-                  onResetPassword(newPassword);
-                  setNewPassword("");
-                }}
-                disabled={newPassword.trim().length < 6}
-                className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-gray-300 hover:text-white disabled:opacity-40"
-              >
-                Resetear
-              </button>
+          <div className="rounded-lg border border-white/5 bg-black/20 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-xs uppercase tracking-wide text-gray-500">Flujo de citas (últimos 14 días)</p>
+              <p className="text-xs text-gray-400">
+                <span className="text-gold">{barber.avgAppointmentsPerDay.toFixed(1)}</span>/día ·{" "}
+                <span className="text-gold">{barber.avgAppointmentsPerWeek.toFixed(1)}</span>/semana ·{" "}
+                <span className="text-gold">{barber.avgAppointmentsPerMonth.toFixed(1)}</span>/mes
+              </p>
             </div>
+            <ActivityChart data={barber.recentActivity} />
           </div>
         </div>
       )}
