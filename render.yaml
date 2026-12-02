@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: barberia-api
+    runtime: docker
+    repo: # Render fills this in automatically when deployed from your connected GitHub repo
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Jwt__Secret
+        sync: false
+      - key: AdminSeed__Username
+        sync: false
+      - key: AdminSeed__Password
+        sync: false
+      - key: Cors__AllowedOrigins__0
+        sync: false
