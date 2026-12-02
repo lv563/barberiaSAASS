@@ -6,7 +6,6 @@ import type {
   BarberSummary,
   BlockedDate,
   BlockedTimeSlot,
-  Client,
   DatePriceOverride,
   DayAvailability,
   MonthAvailability,
@@ -90,11 +89,4 @@ export const ScheduleApi = {
   setPriceOverride: (date: string, price: number) =>
     apiClient.post<DatePriceOverride>("/schedule/price-overrides", { date, price }),
   removePriceOverride: (id: string) => apiClient.delete(`/schedule/price-overrides/${id}`),
-};
-
-export const CustomersApi = {
-  getAll: () => apiClient.get<Client[]>("/customers"),
-  getAppointments: (phone: string) => apiClient.get<Appointment[]>(`/customers/${encodeURIComponent(phone)}/appointments`),
-  upsert: (phone: string, name: string, isTrial: boolean, lastPaymentDate: string | null, notes: string | null) =>
-    apiClient.put<Client>("/customers", { phone, name, isTrial, lastPaymentDate, notes }),
 };

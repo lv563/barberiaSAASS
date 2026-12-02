@@ -15,7 +15,6 @@ public class BarberiaDbContext : DbContext
     public DbSet<AppointmentSettings> AppointmentSettings => Set<AppointmentSettings>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<DatePriceOverride> DatePriceOverrides => Set<DatePriceOverride>();
-    public DbSet<Customer> Customers => Set<Customer>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -72,14 +71,6 @@ public class BarberiaDbContext : DbContext
             e.HasIndex(x => new { x.BarberId, x.Date, x.StartTime })
                 .IsUnique()
                 .HasFilter("\"Status\" <> 2");
-        });
-
-        modelBuilder.Entity<Customer>(e =>
-        {
-            e.HasIndex(x => new { x.BarberId, x.Phone }).IsUnique();
-            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
-            e.Property(x => x.Phone).HasMaxLength(30).IsRequired();
-            e.Property(x => x.Notes).HasMaxLength(1000);
         });
     }
 }

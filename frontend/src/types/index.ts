@@ -111,13 +111,3 @@ export interface PlatformOverview {
   totalRevenue: number;
 }
 
-export interface Client {
-  id: string | null;
-  name: string;
-  phone: string;
-  isTrial: boolean;
-  lastPaymentDate: string | null;
-  notes: string | null;
-  appointmentCount: number;
-  lastAppointmentDate: string | null;
-}

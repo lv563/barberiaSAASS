@@ -31,7 +31,6 @@ public static class DependencyInjection
         services.AddScoped<IAvailabilityService, AvailabilityService>();
         services.AddScoped<IAppointmentService, AppointmentService>();
         services.AddScoped<IScheduleService, ScheduleService>();
-        services.AddScoped<ICustomerService, CustomerService>();
         services.AddScoped<IEmailService, EmailService>();
 
         return services;
