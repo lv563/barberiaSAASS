@@ -62,9 +62,12 @@ export const AppointmentsApi = {
   getAll: (params: { customerName?: string; date?: string }) =>
     apiClient.get<Appointment[]>("/appointments", { params }),
   getUpcoming: () => apiClient.get<Appointment[]>("/appointments/upcoming"),
+  getOverdue: () => apiClient.get<Appointment[]>("/appointments/overdue"),
   getStats: () => apiClient.get<AppointmentStats>("/appointments/stats"),
   cancel: (id: string) => apiClient.post(`/appointments/${id}/cancel`),
   complete: (id: string) => apiClient.post(`/appointments/${id}/complete`),
+  reschedule: (id: string, date: string, startTime: string) =>
+    apiClient.post<Appointment>(`/appointments/${id}/reschedule`, { date, startTime }),
 };
 
 export const ScheduleApi = {

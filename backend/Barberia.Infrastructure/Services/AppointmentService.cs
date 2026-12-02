@@ -10,6 +10,9 @@ namespace Barberia.Infrastructure.Services;
 
 public class AppointmentService : IAppointmentService
 {
+    // Public clients can only book up to two weeks ahead; the barber's own manual entries skip this.
+    private const int MaxBookingDaysAhead = 14;
+
     private readonly BarberiaDbContext _db;
     private readonly IClock _clock;
     private readonly IAvailabilityService _availabilityService;
@@ -27,7 +30,7 @@ public class AppointmentService : IAppointmentService
         _emailService = emailService;
     }
 
-    public async Task<AppointmentDto> CreateAppointmentAsync(Guid barberId, CreateAppointmentRequest request)
+    public async Task<AppointmentDto> CreateAppointmentAsync(Guid barberId, CreateAppointmentRequest request, bool enforceBookingWindow = true)
     {
         if (string.IsNullOrWhiteSpace(request.CustomerName))
         {
@@ -48,6 +51,11 @@ public class AppointmentService : IAppointmentService
         if (request.Date < today)
         {
             throw new AppointmentValidationException("No se pueden reservar fechas pasadas.");
+        }
+
+        if (enforceBookingWindow && request.Date > today.AddDays(MaxBookingDaysAhead))
+        {
+            throw new AppointmentValidationException("Solo se puede reservar con un máximo de dos semanas de anticipación.");
         }
 
         var workingHour = await _db.WorkingHours
@@ -182,6 +190,19 @@ public class AppointmentService : IAppointmentService
         return appointments.Select(ToDto).ToList();
     }
 
+    public async Task<List<AppointmentDto>> GetOverdueAppointmentsAsync(Guid barberId)
+    {
+        var today = _clock.Today;
+
+        var appointments = await _db.Appointments
+            .Where(a => a.BarberId == barberId && a.Status == AppointmentStatus.Pending && a.Date < today)
+            .OrderBy(a => a.Date)
+            .ThenBy(a => a.StartTime)
+            .ToListAsync();
+
+        return appointments.Select(ToDto).ToList();
+    }
+
     public async Task CancelAppointmentAsync(Guid barberId, Guid id)
     {
         var appointment = await _db.Appointments.FirstOrDefaultAsync(a => a.Id == id && a.BarberId == barberId);
@@ -204,6 +225,89 @@ public class AppointmentService : IAppointmentService
 
         appointment.Status = AppointmentStatus.Completed;
         await _db.SaveChangesAsync();
+    }
+
+    public async Task<AppointmentDto> RescheduleAppointmentAsync(Guid barberId, Guid id, RescheduleAppointmentRequest request)
+    {
+        var appointment = await _db.Appointments.FirstOrDefaultAsync(a => a.Id == id && a.BarberId == barberId);
+        if (appointment is null)
+        {
+            throw new AppointmentValidationException("La cita no existe.");
+        }
+
+        if (!TryParseTime(request.StartTime, out var startTime))
+        {
+            throw new AppointmentValidationException("Hora de inicio inválida.");
+        }
+
+        var today = _clock.Today;
+        if (request.Date < today)
+        {
+            throw new AppointmentValidationException("No se pueden reasignar a fechas pasadas.");
+        }
+
+        var workingHour = await _db.WorkingHours
+            .FirstOrDefaultAsync(w => w.BarberId == barberId && w.DayOfWeek == request.Date.DayOfWeek);
+        if (workingHour is null || !workingHour.IsActive)
+        {
+            throw new AppointmentValidationException("El barbero no trabaja ese día.");
+        }
+
+        var isBlockedDate = await _db.BlockedDates.AnyAsync(b => b.BarberId == barberId && b.Date == request.Date);
+        if (isBlockedDate)
+        {
+            throw new AppointmentValidationException("Esa fecha no está disponible.");
+        }
+
+        var settings = await _db.AppointmentSettings.FirstOrDefaultAsync(s => s.BarberId == barberId);
+        var slotDuration = TimeSpan.FromMinutes(settings?.SlotDurationMinutes ?? 30);
+        var endTime = startTime + slotDuration;
+
+        if (startTime < workingHour.StartTime || endTime > workingHour.EndTime)
+        {
+            throw new AppointmentValidationException("El horario seleccionado está fuera del horario laboral.");
+        }
+
+        if (request.Date == today && startTime <= _clock.Now.TimeOfDay)
+        {
+            throw new AppointmentValidationException("No se pueden reservar horarios pasados.");
+        }
+
+        if (workingHour.BreakStart is not null && workingHour.BreakEnd is not null &&
+            Overlaps(startTime, endTime, workingHour.BreakStart.Value, workingHour.BreakEnd.Value))
+        {
+            throw new AppointmentValidationException("Ese horario corresponde a un descanso del barbero.");
+        }
+
+        var blockedSlots = await _db.BlockedTimeSlots.Where(b => b.BarberId == barberId && b.Date == request.Date).ToListAsync();
+        if (blockedSlots.Any(b => Overlaps(startTime, endTime, b.StartTime, b.EndTime)))
+        {
+            throw new AppointmentValidationException("Ese horario está bloqueado.");
+        }
+
+        var activeAppointments = await _db.Appointments
+            .Where(a => a.BarberId == barberId && a.Id != id && a.Date == request.Date && a.Status != AppointmentStatus.Cancelled)
+            .ToListAsync();
+        if (activeAppointments.Any(a => Overlaps(startTime, endTime, a.StartTime, a.EndTime)))
+        {
+            throw new AppointmentConflictException("Ese horario ya fue reservado.");
+        }
+
+        appointment.Date = request.Date;
+        appointment.StartTime = startTime;
+        appointment.EndTime = endTime;
+        appointment.Status = AppointmentStatus.Pending;
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            throw new AppointmentConflictException("Ese horario ya fue reservado.");
+        }
+
+        return ToDto(appointment);
     }
 
     public async Task<AppointmentStatsDto> GetStatsAsync(Guid barberId)

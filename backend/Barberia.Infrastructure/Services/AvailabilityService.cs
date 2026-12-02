@@ -9,6 +9,9 @@ namespace Barberia.Infrastructure.Services;
 
 public class AvailabilityService : IAvailabilityService
 {
+    // Keep in sync with AppointmentService.MaxBookingDaysAhead.
+    private const int MaxBookingDaysAhead = 14;
+
     private readonly BarberiaDbContext _db;
     private readonly IClock _clock;
 
@@ -21,7 +24,7 @@ public class AvailabilityService : IAvailabilityService
     public async Task<DayAvailabilityDto> GetAvailabilityForDateAsync(Guid barberId, DateOnly date)
     {
         var today = _clock.Today;
-        if (date < today)
+        if (date < today || date > today.AddDays(MaxBookingDaysAhead))
         {
             return new DayAvailabilityDto(date, false, new List<AvailableSlotDto>());
         }
@@ -96,6 +99,7 @@ public class AvailabilityService : IAvailabilityService
             var workingHour = workingHours.FirstOrDefault(w => w.DayOfWeek == date.DayOfWeek);
 
             var isAvailable = date >= today
+                               && date <= today.AddDays(MaxBookingDaysAhead)
                                && workingHour is { IsActive: true }
                                && !blockedDates.Contains(date);
 

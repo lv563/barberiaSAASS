@@ -29,12 +29,13 @@ public class AppointmentsController : ControllerBase
     }
 
     // Lets the barber jot down a walk-in or phone-in client directly from the admin panel.
+    // enforceBookingWindow: false — unlike public clients, the barber can manually log any day.
     [HttpPost]
     public async Task<IActionResult> Create(CreateAppointmentRequest request)
     {
         try
         {
-            var appointment = await _appointmentService.CreateAppointmentAsync(_currentBarber.BarberId, request);
+            var appointment = await _appointmentService.CreateAppointmentAsync(_currentBarber.BarberId, request, enforceBookingWindow: false);
             return Ok(appointment);
         }
         catch (AppointmentValidationException ex)
@@ -52,6 +53,32 @@ public class AppointmentsController : ControllerBase
     {
         var appointments = await _appointmentService.GetUpcomingAppointmentsAsync(_currentBarber.BarberId);
         return Ok(appointments);
+    }
+
+    // Pending appointments whose date has already passed — the barber couldn't get to them that week.
+    [HttpGet("overdue")]
+    public async Task<IActionResult> GetOverdue()
+    {
+        var appointments = await _appointmentService.GetOverdueAppointmentsAsync(_currentBarber.BarberId);
+        return Ok(appointments);
+    }
+
+    [HttpPost("{id:guid}/reschedule")]
+    public async Task<IActionResult> Reschedule(Guid id, RescheduleAppointmentRequest request)
+    {
+        try
+        {
+            var appointment = await _appointmentService.RescheduleAppointmentAsync(_currentBarber.BarberId, id, request);
+            return Ok(appointment);
+        }
+        catch (AppointmentValidationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (AppointmentConflictException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
     }
 
     [HttpGet("stats")]

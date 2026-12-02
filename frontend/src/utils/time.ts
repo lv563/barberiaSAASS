@@ -31,3 +31,23 @@ export function todayDateOnly(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
+
+function toDateOnly(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// The 7 dates (Sunday..Saturday, yyyy-MM-dd) of the calendar week containing today.
+// Naturally "resets" to a new week once today rolls past Saturday.
+export function getCurrentWeekDates(): string[] {
+  const now = new Date();
+  const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i);
+    return toDateOnly(d);
+  });
+}
+
+export function formatShortDate(dateStr: string): string {
+  const [, m, d] = dateStr.split("-");
+  return `${d}/${m}`;
+}
