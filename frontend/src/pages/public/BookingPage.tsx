@@ -30,6 +30,7 @@ export function BookingPage() {
   const [monthAvailability, setMonthAvailability] = useState<MonthAvailability[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [slots, setSlots] = useState<AvailableSlot[]>([]);
+  const [dayPrice, setDayPrice] = useState<number>(0);
   const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -71,6 +72,7 @@ export function BookingPage() {
     try {
       const res = await AvailabilityApi.getDay(slug, date);
       setSlots(res.data.slots);
+      setDayPrice(res.data.price);
       setStep("time");
     } catch (err) {
       setError(getApiErrorMessage(err, "No se pudo cargar la disponibilidad."));
@@ -172,22 +174,29 @@ export function BookingPage() {
                       key={d.date}
                       disabled={disabled}
                       onClick={() => selectDate(d.date)}
-                      className={`aspect-square rounded-lg text-sm ${
+                      className={`flex aspect-square flex-col items-center justify-center rounded-lg text-sm ${
                         disabled
                           ? "cursor-not-allowed text-gray-600"
                           : "bg-gold/10 text-gold hover:bg-gold/20"
                       }`}
                     >
-                      {dayNumber}
+                      <span>{dayNumber}</span>
+                      {d.isAvailable && d.price > 0 && (
+                        <span className="text-[9px] leading-none text-gold/70">${d.price}</span>
+                      )}
                     </button>
                   );
                 })}
               </div>
             )}
 
+            <p className="mt-3 text-center text-xs text-gray-500">
+              Solo puedes reservar dentro de la semana activa. El próximo domingo se habilita la semana siguiente.
+            </p>
+
             <button
               onClick={() => setStep("name")}
-              className="mt-6 w-full rounded-lg border border-white/10 py-2 text-sm text-gray-300 hover:text-white"
+              className="mt-4 w-full rounded-lg border border-white/10 py-2 text-sm text-gray-300 hover:text-white"
             >
               Volver
             </button>
@@ -196,7 +205,8 @@ export function BookingPage() {
 
         {step === "time" && selectedDate && (
           <div>
-            <h2 className="mb-4 text-lg font-medium text-white">Horarios disponibles — {selectedDate}</h2>
+            <h2 className="mb-1 text-lg font-medium text-white">Horarios disponibles — {selectedDate}</h2>
+            {dayPrice > 0 && <p className="mb-4 text-sm text-gold">Precio: ${dayPrice}</p>}
             {slots.length === 0 ? (
               <p className="mb-4 text-sm text-gray-400">No hay horarios disponibles para este día.</p>
             ) : (
@@ -237,9 +247,14 @@ export function BookingPage() {
               <p className="mb-1 text-gray-400">
                 Fecha: <span className="text-white">{selectedDate}</span>
               </p>
-              <p className="text-gray-400">
+              <p className={dayPrice > 0 ? "mb-1 text-gray-400" : "text-gray-400"}>
                 Hora: <span className="text-white">{formatTime12h(selectedSlot.startTime)}</span>
               </p>
+              {dayPrice > 0 && (
+                <p className="text-gray-400">
+                  Precio: <span className="text-gold">${dayPrice}</span>
+                </p>
+              )}
             </div>
             <button
               onClick={confirmBooking}

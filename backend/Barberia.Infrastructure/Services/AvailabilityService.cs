@@ -9,9 +9,6 @@ namespace Barberia.Infrastructure.Services;
 
 public class AvailabilityService : IAvailabilityService
 {
-    // Keep in sync with AppointmentService.MaxBookingDaysAhead.
-    private const int MaxBookingDaysAhead = 14;
-
     private readonly BarberiaDbContext _db;
     private readonly IClock _clock;
 
@@ -21,12 +18,17 @@ public class AvailabilityService : IAvailabilityService
         _clock = clock;
     }
 
+    // Clients can only book through the end of the active week (Sunday); the window
+    // reopens for the following week once Sunday passes. Keep in sync with AppointmentService.
+    public static DateOnly GetBookingWindowEnd(DateOnly today)
+        => today.AddDays((7 - (int)today.DayOfWeek) % 7);
+
     public async Task<DayAvailabilityDto> GetAvailabilityForDateAsync(Guid barberId, DateOnly date)
     {
         var today = _clock.Today;
-        if (date < today || date > today.AddDays(MaxBookingDaysAhead))
+        if (date < today || date > GetBookingWindowEnd(today))
         {
-            return new DayAvailabilityDto(date, false, new List<AvailableSlotDto>());
+            return new DayAvailabilityDto(date, false, new List<AvailableSlotDto>(), 0);
         }
 
         var workingHour = await _db.WorkingHours
@@ -34,13 +36,15 @@ public class AvailabilityService : IAvailabilityService
 
         if (workingHour is null || !workingHour.IsActive)
         {
-            return new DayAvailabilityDto(date, false, new List<AvailableSlotDto>());
+            return new DayAvailabilityDto(date, false, new List<AvailableSlotDto>(), 0);
         }
+
+        var price = await GetPriceForDateAsync(barberId, date, workingHour.Price);
 
         var isBlockedDate = await _db.BlockedDates.AnyAsync(b => b.BarberId == barberId && b.Date == date);
         if (isBlockedDate)
         {
-            return new DayAvailabilityDto(date, false, new List<AvailableSlotDto>());
+            return new DayAvailabilityDto(date, false, new List<AvailableSlotDto>(), price);
         }
 
         var settings = await _db.AppointmentSettings.FirstOrDefaultAsync(s => s.BarberId == barberId);
@@ -78,7 +82,7 @@ public class AvailabilityService : IAvailabilityService
         .Select(slot => new AvailableSlotDto(Format(slot.Start), Format(slot.End)))
         .ToList();
 
-        return new DayAvailabilityDto(date, availableSlots.Count > 0, availableSlots);
+        return new DayAvailabilityDto(date, availableSlots.Count > 0, availableSlots, price);
     }
 
     public async Task<List<MonthAvailabilityDto>> GetAvailabilityForMonthAsync(Guid barberId, int year, int month)
@@ -91,7 +95,11 @@ public class AvailabilityService : IAvailabilityService
             .Where(b => b.BarberId == barberId && b.Date.Year == year && b.Date.Month == month)
             .Select(b => b.Date)
             .ToListAsync();
+        var priceOverrides = await _db.DatePriceOverrides
+            .Where(p => p.BarberId == barberId && p.Date.Year == year && p.Date.Month == month)
+            .ToDictionaryAsync(p => p.Date, p => p.Price);
         var today = _clock.Today;
+        var windowEnd = GetBookingWindowEnd(today);
 
         for (var day = 1; day <= daysInMonth; day++)
         {
@@ -99,14 +107,22 @@ public class AvailabilityService : IAvailabilityService
             var workingHour = workingHours.FirstOrDefault(w => w.DayOfWeek == date.DayOfWeek);
 
             var isAvailable = date >= today
-                               && date <= today.AddDays(MaxBookingDaysAhead)
+                               && date <= windowEnd
                                && workingHour is { IsActive: true }
                                && !blockedDates.Contains(date);
 
-            result.Add(new MonthAvailabilityDto(date, isAvailable, isAvailable));
+            var price = priceOverrides.TryGetValue(date, out var overridePrice) ? overridePrice : workingHour?.Price ?? 0;
+
+            result.Add(new MonthAvailabilityDto(date, isAvailable, isAvailable, price));
         }
 
         return result;
+    }
+
+    private async Task<decimal> GetPriceForDateAsync(Guid barberId, DateOnly date, decimal defaultPrice)
+    {
+        var priceOverride = await _db.DatePriceOverrides.FirstOrDefaultAsync(p => p.BarberId == barberId && p.Date == date);
+        return priceOverride?.Price ?? defaultPrice;
     }
 
     private static List<(TimeSpan Start, TimeSpan End)> GenerateSlots(WorkingHour workingHour, TimeSpan slotDuration)

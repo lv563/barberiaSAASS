@@ -15,12 +15,14 @@ export interface DayAvailability {
   date: string;
   isAvailable: boolean;
   slots: AvailableSlot[];
+  price: number;
 }
 
 export interface MonthAvailability {
   date: string;
   isAvailable: boolean;
   hasAnySlot: boolean;
+  price: number;
 }
 
 export interface Appointment {

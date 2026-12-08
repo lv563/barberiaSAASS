@@ -10,9 +10,6 @@ namespace Barberia.Infrastructure.Services;
 
 public class AppointmentService : IAppointmentService
 {
-    // Public clients can only book up to two weeks ahead; the barber's own manual entries skip this.
-    private const int MaxBookingDaysAhead = 14;
-
     private readonly BarberiaDbContext _db;
     private readonly IClock _clock;
     private readonly IAvailabilityService _availabilityService;
@@ -53,9 +50,9 @@ public class AppointmentService : IAppointmentService
             throw new AppointmentValidationException("No se pueden reservar fechas pasadas.");
         }
 
-        if (enforceBookingWindow && request.Date > today.AddDays(MaxBookingDaysAhead))
+        if (enforceBookingWindow && request.Date > AvailabilityService.GetBookingWindowEnd(today))
         {
-            throw new AppointmentValidationException("Solo se puede reservar con un máximo de dos semanas de anticipación.");
+            throw new AppointmentValidationException("Solo se puede reservar dentro de la semana activa.");
         }
 
         var workingHour = await _db.WorkingHours
