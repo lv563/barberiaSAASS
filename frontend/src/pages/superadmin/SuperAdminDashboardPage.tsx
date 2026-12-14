@@ -62,6 +62,15 @@ function addDays(days: number) {
   return d.toISOString().slice(0, 10);
 }
 
+function generateRandomPassword() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  let result = "";
+  for (let i = 0; i < 8; i++) {
+    result += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return result;
+}
+
 function BarberCard({
   barber,
   busy,
@@ -79,6 +88,16 @@ function BarberCard({
   const [isOnTrial, setIsOnTrial] = useState(barber.isOnTrial);
   const [dueDate, setDueDate] = useState(barber.subscriptionDueDate ?? "");
   const [newPassword, setNewPassword] = useState("");
+  const [lastSetPassword, setLastSetPassword] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  function copyCredentials() {
+    if (!lastSetPassword) return;
+    const text = `Usuario: ${barber.username}\nContraseña: ${lastSetPassword}`;
+    navigator.clipboard?.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
 
   return (
     <div
@@ -183,7 +202,13 @@ function BarberCard({
             </div>
 
             <div className="rounded-lg border border-white/5 bg-black/20 p-3">
-              <p className="mb-2 text-xs uppercase tracking-wide text-gray-500">Resetear contraseña</p>
+              <p className="mb-2 text-xs uppercase tracking-wide text-gray-500">Usuario y contraseña</p>
+              <p className="mb-2 text-sm text-white">
+                Usuario: <span className="font-medium text-gold">{barber.username}</span>
+              </p>
+              <p className="mb-1 text-xs text-gray-500">
+                La contraseña está encriptada y no se puede ver. Para dársela al barbero, genera una nueva.
+              </p>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
@@ -193,17 +218,42 @@ function BarberCard({
                   className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-sm text-white outline-none focus:border-gold"
                 />
                 <button
+                  onClick={() => setNewPassword(generateRandomPassword())}
+                  className="shrink-0 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-gray-300 hover:text-white"
+                >
+                  Generar
+                </button>
+                <button
                   onClick={() => {
                     onResetPassword(newPassword);
+                    setLastSetPassword(newPassword);
                     setNewPassword("");
                   }}
                   disabled={newPassword.trim().length < 6}
-                  className="shrink-0 rounded-lg border border-white/10 px-3 py-1.5 text-sm text-gray-300 hover:text-white disabled:opacity-40"
+                  className="shrink-0 rounded-lg bg-gold px-3 py-1.5 text-sm font-medium text-black disabled:opacity-40"
                 >
-                  Resetear
+                  Guardar
                 </button>
               </div>
               <p className="mt-2 text-xs text-gray-500">Mínimo 6 caracteres.</p>
+
+              {lastSetPassword && (
+                <div className="mt-3 rounded-lg border border-gold/30 bg-gold/[0.06] p-2.5">
+                  <p className="text-xs text-gray-400">Comparte esto con el barbero:</p>
+                  <p className="text-sm text-white">
+                    Usuario: <span className="font-medium text-gold">{barber.username}</span>
+                  </p>
+                  <p className="text-sm text-white">
+                    Contraseña: <span className="font-medium text-gold">{lastSetPassword}</span>
+                  </p>
+                  <button
+                    onClick={copyCredentials}
+                    className="mt-1.5 rounded-lg border border-white/10 px-2.5 py-1 text-xs text-gray-300 hover:text-white"
+                  >
+                    {copied ? "¡Copiado!" : "Copiar"}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

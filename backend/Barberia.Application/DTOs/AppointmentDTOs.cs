@@ -2,7 +2,7 @@ using Barberia.Domain.Enums;
 
 namespace Barberia.Application.DTOs;
 
-public record CreateAppointmentRequest(string CustomerName, string CustomerPhone, DateOnly Date, string StartTime, decimal? Price = null);
+public record CreateAppointmentRequest(string CustomerName, string? CustomerPhone, DateOnly Date, string StartTime, decimal? Price = null);
 
 public record RescheduleAppointmentRequest(DateOnly Date, string StartTime);
 

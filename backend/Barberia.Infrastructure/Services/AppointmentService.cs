@@ -34,7 +34,7 @@ public class AppointmentService : IAppointmentService
             throw new AppointmentValidationException("El nombre del cliente es obligatorio.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.CustomerPhone))
+        if (enforceBookingWindow && string.IsNullOrWhiteSpace(request.CustomerPhone))
         {
             throw new AppointmentValidationException("El teléfono del cliente es obligatorio.");
         }
@@ -103,6 +103,15 @@ public class AppointmentService : IAppointmentService
             throw new AppointmentConflictException("Ese horario ya fue reservado.");
         }
 
+        if (enforceBookingWindow)
+        {
+            var normalizedPhone = request.CustomerPhone!.Trim();
+            if (activeAppointments.Any(a => a.CustomerPhone.Trim() == normalizedPhone))
+            {
+                throw new AppointmentValidationException("Ya tienes una cita reservada para este día.");
+            }
+        }
+
         if (request.Price is < 0)
         {
             throw new AppointmentValidationException("El precio no puede ser negativo.");
@@ -124,7 +133,7 @@ public class AppointmentService : IAppointmentService
         {
             BarberId = barberId,
             CustomerName = request.CustomerName.Trim(),
-            CustomerPhone = request.CustomerPhone.Trim(),
+            CustomerPhone = request.CustomerPhone?.Trim() ?? string.Empty,
             Date = request.Date,
             StartTime = startTime,
             EndTime = endTime,

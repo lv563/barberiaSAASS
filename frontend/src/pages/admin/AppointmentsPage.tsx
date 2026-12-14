@@ -125,25 +125,19 @@ function ReassignRow({ appointment, onDone }: { appointment: Appointment; onDone
 }
 
 function NewAppointmentSheet({ defaultDate, onClose, onCreated }: { defaultDate: string; onClose: () => void; onCreated: () => void }) {
-  const [form, setForm] = useState({ customerName: "", customerPhone: "", date: defaultDate, startTime: "", price: "" });
+  const [form, setForm] = useState({ customerName: "", startTime: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
-    if (!form.customerName.trim() || !form.customerPhone.trim() || !form.date || !form.startTime) {
-      setError("Nombre, teléfono, fecha y hora son obligatorios.");
+    if (!form.customerName.trim() || !form.startTime) {
+      setError("Nombre y hora son obligatorios.");
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      await AppointmentsApi.createManual(
-        form.customerName.trim(),
-        form.customerPhone.trim(),
-        form.date,
-        form.startTime,
-        form.price ? Number(form.price) : undefined
-      );
+      await AppointmentsApi.createManual(form.customerName.trim(), "", defaultDate, form.startTime);
       onCreated();
       onClose();
     } catch (err) {
@@ -160,7 +154,8 @@ function NewAppointmentSheet({ defaultDate, onClose, onCreated }: { defaultDate:
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
-        <p className="mb-3 text-sm font-semibold text-gold">Anotar cliente</p>
+        <p className="mb-1 text-sm font-semibold text-gold">Anotar cliente</p>
+        <p className="mb-3 text-xs text-gray-500">Para el {formatShortDate(defaultDate)} · el precio se toma del que ya configuraste para ese día.</p>
         {error && <p className="mb-2 text-xs text-red-400">{error}</p>}
         <div className="flex flex-col gap-2">
           <input
@@ -170,32 +165,9 @@ function NewAppointmentSheet({ defaultDate, onClose, onCreated }: { defaultDate:
             className="rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm text-white outline-none focus:border-gold"
           />
           <input
-            placeholder="Teléfono"
-            value={form.customerPhone}
-            onChange={(e) => setForm((p) => ({ ...p, customerPhone: e.target.value }))}
-            className="rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm text-white outline-none focus:border-gold"
-          />
-          <div className="flex gap-2">
-            <input
-              type="date"
-              value={form.date}
-              onChange={(e) => setForm((p) => ({ ...p, date: e.target.value }))}
-              className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm text-white outline-none focus:border-gold"
-            />
-            <input
-              type="time"
-              value={form.startTime}
-              onChange={(e) => setForm((p) => ({ ...p, startTime: e.target.value }))}
-              className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm text-white outline-none focus:border-gold"
-            />
-          </div>
-          <input
-            type="number"
-            min={0}
-            step="0.01"
-            placeholder="Precio (opcional)"
-            value={form.price}
-            onChange={(e) => setForm((p) => ({ ...p, price: e.target.value }))}
+            type="time"
+            value={form.startTime}
+            onChange={(e) => setForm((p) => ({ ...p, startTime: e.target.value }))}
             className="rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm text-white outline-none focus:border-gold"
           />
         </div>
@@ -382,6 +354,14 @@ export function AppointmentsPage() {
                         <AppointmentCard
                           key={a.id}
                           a={a}
+                          onCancel={async (id) => {
+                            await handleCancel(id);
+                            await loadOverdue();
+                          }}
+                          onComplete={async (id) => {
+                            await handleComplete(id);
+                            await loadOverdue();
+                          }}
                           extra={<ReassignRow appointment={a} onDone={loadOverdue} />}
                         />
                       ))}
