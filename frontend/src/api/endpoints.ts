@@ -24,10 +24,12 @@ export const SuperAdminAuthApi = {
 export const BarberAuthApi = {
   register: (businessName: string, username: string, password: string, email?: string) =>
     apiClient.post<{ message: string }>("/barber-auth/register", { businessName, username, password, email }),
-  login: (username: string, password: string) =>
+  availableUsers: () =>
+    apiClient.get<{ username: string; businessName: string }[]>("/barber-auth/available-users"),
+  login: (username: string) =>
     apiClient.post<{ token: string; username: string; businessName: string; slug: string; expiresAt: string }>(
       "/barber-auth/login",
-      { username, password }
+      { username }
     ),
 };
 

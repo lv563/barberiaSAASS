@@ -6,4 +6,5 @@ public interface IBarberAuthService
 {
     Task<RegisterBarberResponse> RegisterAsync(RegisterBarberRequest request);
     Task<BarberLoginResponse?> LoginAsync(BarberLoginRequest request);
+    Task<List<AvailableBarberUserDto>> GetAvailableUsersAsync();
 }

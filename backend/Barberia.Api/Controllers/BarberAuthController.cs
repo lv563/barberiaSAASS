@@ -32,6 +32,13 @@ public class BarberAuthController : ControllerBase
         }
     }
 
+    [HttpGet("available-users")]
+    public async Task<ActionResult<List<AvailableBarberUserDto>>> AvailableUsers()
+    {
+        var result = await _barberAuthService.GetAvailableUsersAsync();
+        return Ok(result);
+    }
+
     [HttpPost("login")]
     public async Task<ActionResult<BarberLoginResponse>> Login(BarberLoginRequest request)
     {

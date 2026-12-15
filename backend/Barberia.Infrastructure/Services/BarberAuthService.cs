@@ -66,7 +66,7 @@ public class BarberAuthService : IBarberAuthService
     public async Task<BarberLoginResponse?> LoginAsync(BarberLoginRequest request)
     {
         var barber = await _db.Barbers.FirstOrDefaultAsync(b => b.Username == request.Username);
-        if (barber is null || !BCrypt.Net.BCrypt.Verify(request.Password, barber.PasswordHash))
+        if (barber is null)
         {
             return null;
         }
@@ -92,6 +92,15 @@ public class BarberAuthService : IBarberAuthService
         var (token, expiresAt) = _tokenFactory.CreateToken(claims);
 
         return new BarberLoginResponse(token, barber.Username, barber.BusinessName, barber.Slug, expiresAt);
+    }
+
+    public async Task<List<AvailableBarberUserDto>> GetAvailableUsersAsync()
+    {
+        return await _db.Barbers
+            .Where(b => b.Status == BarberStatus.Approved)
+            .OrderBy(b => b.BusinessName)
+            .Select(b => new AvailableBarberUserDto(b.Username, b.BusinessName))
+            .ToListAsync();
     }
 
     private async Task<string> GenerateUniqueSlugAsync(string businessName)

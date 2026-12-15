@@ -6,7 +6,7 @@ interface AuthContextValue {
   businessName: string | null;
   slug: string | null;
   isAuthenticated: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -22,8 +22,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [businessName, setBusinessName] = useState<string | null>(localStorage.getItem(BUSINESS_NAME_KEY));
   const [slug, setSlug] = useState<string | null>(localStorage.getItem(SLUG_KEY));
 
-  async function login(user: string, password: string) {
-    const response = await BarberAuthApi.login(user, password);
+  async function login(user: string) {
+    const response = await BarberAuthApi.login(user);
     localStorage.setItem(TOKEN_KEY, response.data.token);
     localStorage.setItem(USERNAME_KEY, response.data.username);
     localStorage.setItem(BUSINESS_NAME_KEY, response.data.businessName);
